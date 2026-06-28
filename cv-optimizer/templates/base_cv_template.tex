@@ -1,0 +1,129 @@
+\documentclass[a4paper,9.5pt]{article}
+\usepackage{fontspec}
+\setmainfont{Arial}
+\usepackage[top=0.3in, bottom=0.15in, left=0.3in, right=0.3in]{geometry}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{fontawesome5}
+\definecolor{sectioncolor}{RGB}{72, 58, 146}
+\hypersetup{colorlinks=true, urlcolor=sectioncolor, linkcolor=sectioncolor}
+\setlength{\parindent}{0pt}
+\titleformat{\section}{\color{sectioncolor}\large\bfseries}{}{0em}{}[\color{black}\titlerule]
+\titlespacing{\section}{0pt}{4pt}{2pt}
+\pagestyle{empty}
+\begin{document}
+%-----------------------------
+% HEADER
+%-----------------------------
+\noindent
+\begin{tabular*}{\textwidth}{@{}l@{\extracolsep{\fill}}r@{}}
+{\Huge \textbf{\textcolor{sectioncolor}{Varun Dhyani}}} & \\[6pt]
+LinkedIn: \href{https://www.linkedin.com/in/vdlink/}{https://www.linkedin.com/in/vdlink/} & Email: \href{mailto:varundhyani29@gmail.com}{varundhyani29@gmail.com} \\
+GitHub: \href{https://github.com/varundhyani69}{https://github.com/varundhyani69} & Mobile: \textcolor{sectioncolor}{+91-7830635110} \\
+\end{tabular*}
+\vspace{4pt}
+%-----------------------------
+% SKILLS
+%-----------------------------
+\section{SKILLS}
+\begin{tabular}{p{3.8cm} p{14cm}}
+\textbf{\textcolor[RGB]{46,48,146}{Languages:}}          & JavaScript, Java \\
+\textbf{\textcolor[RGB]{46,48,146}{CS Fundamentals:}}    & Data Structures and Algorithms, Object-Oriented Programming, Computer Networks, DBMS, Operating Systems \\
+\textbf{\textcolor[RGB]{46,48,146}{Frontend:}}           & React.js, Redux Toolkit, Tailwind CSS \\
+\textbf{\textcolor[RGB]{46,48,146}{Backend:}}            & Node.js, Express.js, Spring Boot, Spring Security, Docker, Nginx, Socket.IO \\
+\textbf{\textcolor[RGB]{46,48,146}{Databases:}}          & MongoDB, MySQL, PostgreSQL; Schema Design, Query Optimization \\
+\textbf{\textcolor[RGB]{46,48,146}{AI \& LLMs:}}         & LLM Integration, AI Agents, Prompt Engineering, Gemini AI, Claude, Codex \\
+\textbf{\textcolor[RGB]{46,48,146}{Tools \& Platforms:}} & Git, GitHub, Docker, AWS (EC2, S3), Render, Cloudinary, Postman, Razorpay \\
+\textbf{\textcolor[RGB]{46,48,146}{Concepts:}}           & REST API Design, JWT Authentication, RBAC, Real-Time Systems, System Design, Microservices \\
+\end{tabular}
+%-----------------------------
+% PROJECTS
+%-----------------------------
+\section{PROJECTS}
+\begin{itemize}[leftmargin=1em, itemsep=1pt, topsep=1pt, parsep=0pt, label=\textbullet]
+%--- RetailPOS ---
+\item \textbf{\color{sectioncolor}RetailPOS $|$ Full-Stack Billing \& Inventory Management System} $|$
+\href{https://github.com/Varundhyani69/BillingSoftware}{GitHub} $|$
+\href{http://65.0.103.61}{Live}\hfill Jun '25 -- Present
+\begin{itemize}[leftmargin=2em, itemsep=0pt, topsep=0pt, parsep=0pt, label=\textbullet]
+\item Architected 10+ role-based REST APIs with Spring Security and JWT, enforcing RBAC for admin and cashier roles.
+\item Modeled 8+ relational schemas via JPA/Hibernate with cascading entities, embedded value objects, and UUID keys.
+\item Provisioned AWS S3 with upload and delete endpoints, supporting multipart file handling for 500+ product images.
+\item Containerized the backend with multi-stage Docker builds and deployed on EC2 behind an Nginx reverse proxy.
+\item Developed a React POS frontend with cart management, real-time billing, Razorpay integration, and 3 dashboards.
+\item \textbf{Tech}: Java, Spring Boot, Spring Security, JWT, JPA/Hibernate, MySQL, AWS (EC2, S3), React.js, Tailwind CSS, Docker, Nginx
+\end{itemize}
+\vspace{1pt}
+%--- Scripify ---
+\item \textbf{\color{sectioncolor}Scripify $|$ AI-Native Content Research and Script Generation Platform} $|$
+\href{https://www.scripifyai.com/}{Live}\hfill Sep '25 -- Present
+\begin{itemize}[leftmargin=2em, itemsep=0pt, topsep=0pt, parsep=0pt, label=\textbullet]
+\item Engineered scalable REST APIs with MongoDB schemas powering 3+ core content research and generation workflows.
+\item Integrated Gemini AI across 5+ features for transcript rewriting, summarization, ideation, and content enhancement.
+\item Authored transcript extraction pipelines covering reels, podcasts, long-form videos, and 10+ digital content formats.
+\item Configured JWT authentication and session management across 4+ backend services for creator productivity tools.
+\item Shipped a Chrome Extension independently, handling design, development, and Chrome Web Store submission.
+\item \textbf{Tech}: React.js, Node.js, Express.js, MongoDB, Gemini AI, REST APIs, Docker, Chrome Extensions API
+\end{itemize}
+\vspace{1pt}
+%--- UniMeet ---
+\item \textbf{\color{sectioncolor}UniMeet $|$ Real-Time Campus Coordination Platform} $|$
+\href{https://github.com/Varundhyani69/UniMeet}{GitHub} $|$
+\href{https://unimeet-w5t7.onrender.com/}{Live}\hfill Jul '25 -- Oct '25
+\begin{itemize}[leftmargin=2em, itemsep=0pt, topsep=0pt, parsep=0pt, label=\textbullet]
+\item Created PDF and Excel timetable parsers to extract course schedules and compute free slots, cutting effort by 55\%.
+\item Enabled real-time messaging and push notifications via Socket.IO with presence tracking and under 200ms latency.
+\item Designed a meeting system with invite, accept, and reject flows with auto-expiry via MongoDB TTL indexes.
+\item Secured 100+ users with JWT cookie authentication and OTP email verification via Nodemailer and Brevo SMTP.
+\item \textbf{Tech}: React.js, Node.js, Express.js, MongoDB, Socket.IO, Cloudinary, Tailwind CSS, Vite, Nodemailer
+\end{itemize}
+\end{itemize}
+%-----------------------------
+% CERTIFICATIONS
+%-----------------------------
+\section{CERTIFICATIONS}
+\begin{itemize}[leftmargin=1em, itemsep=1pt, topsep=1pt, parsep=0pt, label=\textbullet]
+\item Machine Learning and Deep Learning -- \href{https://drive.google.com/file/d/1jlqk9eC8103IQs0e3EKPdx0Dy9-yHvfj/view?usp=sharing}{NPTEL} \hfill Nov '25
+\item Certified DevOps Professional, Cloud Infrastructure 2025 -- \href{https://drive.google.com/file/d/1aesAX_dTpaLGd9Iz0fY1_ccF8Kl6KuGC/view?usp=sharing}{Oracle} \hfill Sep '25
+\item Data Science Professional Certificate -- \href{https://coursera.org/share/3488a89fdfc59f010466cef349e18849}{IBM} \hfill Aug '25
+\item Full-Stack Development in the MERN Stack -- \href{https://drive.google.com/file/d/1s8JtNIq8nq_mhQWCZ5TTzGuISGXsMo_R/view?usp=sharing}{Apna College} \hfill Jun '25
+\item Introduction to Hardware and Operating Systems -- \href{https://www.coursera.org/account/accomplishments/verify/0VA7J4RJVE62}{IBM} \hfill Sep '24
+\item Fundamentals of Network Communication -- \href{https://www.coursera.org/account/accomplishments/verify/7OJTFGZ7DWQH}{University of Colorado System} \hfill Sep '24
+\end{itemize}
+%-----------------------------
+% ACHIEVEMENTS
+%-----------------------------
+\section{ACHIEVEMENTS}
+\begin{itemize}[leftmargin=1em, itemsep=1pt, topsep=1pt, parsep=0pt, label=\textbullet]
+\item Solved 250+ \href{https://leetcode.com/u/VarunDhyani/}{LeetCode} problems with a 75\%+ acceptance rate across Arrays, Trees, DP, and Graphs. \hfill Jun '26
+\item Launched the \href{https://chromewebstore.google.com/detail/scripify-helper/donchhlppffiejfkgaemfipckomhbkec}{Scripify Helper} Chrome Extension independently, handling design, development, and store submission. \hfill Nov '25
+\end{itemize}
+%-----------------------------
+% OTHER EXPERIENCES
+%-----------------------------
+\section{OTHER EXPERIENCES}
+\begin{itemize}[leftmargin=1em, itemsep=2pt, topsep=1pt, parsep=0pt, label=\textbullet]
+\item \textbf{\color{sectioncolor}Freelance Video Editor} -- \href{https://www.fiverr.com/s/xX3dBPZ}{Fiverr} (Level 2 Seller) $|$ \href{https://varunportfolio-mauve.vercel.app/}{Portfolio}\hfill Jan '23 -- Present
+\begin{itemize}[leftmargin=2em, itemsep=0pt, topsep=1pt, parsep=0pt, label=\textbullet]
+\item Delivered video content for 50+ international clients across 3+ years, maintaining a 4.9/5 rating on Fiverr.
+\item Managed 5+ concurrent projects with full ownership over timelines, revisions, and quality at every stage.
+\item \textbf{Skills}: Adobe After Effects, Adobe Premiere Pro
+\end{itemize}
+\end{itemize}
+%-----------------------------
+% EDUCATION
+%-----------------------------
+\section{EDUCATION}
+\begin{itemize}[leftmargin=1em, itemsep=2pt, topsep=1pt, parsep=0pt, label=\textbullet]
+\item \textbf{\color{sectioncolor}Lovely Professional University} \hfill Phagwara, Punjab \\
+Bachelor of Technology -- Computer Science and Engineering; \textbf{CGPA: 7.7}\hfill Aug '23 -- Present
+\item \textbf{\color{sectioncolor}Priyanka Sr. Sec. School} \hfill Dhampur, Bijnor, Uttar Pradesh \\
+Intermediate; \textbf{Percentage: 78}\hfill Apr '22 -- Mar '23
+\item \textbf{\color{sectioncolor}Priyanka Sr. Sec. School} \hfill Dhampur, Bijnor, Uttar Pradesh \\
+Matriculation; \textbf{Percentage: 77}\hfill Apr '20 -- Mar '21
+\end{itemize}
+\end{document}
