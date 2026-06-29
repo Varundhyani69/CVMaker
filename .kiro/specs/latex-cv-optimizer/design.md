@@ -211,10 +211,12 @@ function optimize(cv0, jd, comfort, config):
     else:
         stop_reason = "max_iterations"
 
-    # Non-regression guarantee (Req 9.2-9.4)
-    if best_score >= original_score:
+    # Non-regression guarantee (Req 9.2-9.4). final_score = max(best, original)
+    # never drops below the original; the regressed flag distinguishes the two
+    # honest outcomes.
+    if best_score > original_score:          # some candidate strictly improved
         return result(best_cv, best_score, history, stop_reason, regressed=false)
-    else:
+    else:                                     # no candidate beat the original
         return result(cv0, original_score, history, stop_reason,
                       regressed=true, message="no honest improvement found")
 ```

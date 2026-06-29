@@ -1,0 +1,20 @@
+/*
+ * Minimal global reset for the CV_Builder shell (Task 10.1, Req 3.1).
+ * Removes default body margin and lets the app fill the viewport so the
+ * two-pane layout (height: 100vh) renders without spurious scrollbars.
+ */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+}

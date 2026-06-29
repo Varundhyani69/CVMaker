@@ -285,13 +285,27 @@ class OllamaProvider:
     ) -> Dict[str, Any]:
         """Send a chat request to Ollama."""
 
+        import os
+
         ollama_options = options.copy() if options else {}
 
         # remove steam from ollama options
         ollama_options.pop("stream", None)
 
-        # Add num_ctx 32K context window to options
-        ollama_options["num_ctx"] = 32768
+        # Context window size. Defaults to a 32K context to preserve the
+        # existing hiring-agent behavior, but is configurable via the
+        # AGENT_NUM_CTX environment variable so memory-constrained hosts
+        # (e.g. the LaTeX CV Optimizer's agent_service on a 4GB-VRAM laptop)
+        # can lower it (the agent_service sets it to 8192). Invalid values
+        # fall back to the 32K default. When AGENT_NUM_CTX is unset the legacy
+        # OLLAMA_NUM_CTX name is honored for backward compatibility.
+        try:
+            num_ctx = int(
+                os.getenv("AGENT_NUM_CTX", os.getenv("OLLAMA_NUM_CTX", "32768"))
+            )
+        except (TypeError, ValueError):
+            num_ctx = 32768
+        ollama_options["num_ctx"] = num_ctx
 
         # convert to chat params
         chat_params = {

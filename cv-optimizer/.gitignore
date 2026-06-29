@@ -1,0 +1,8 @@
+# Node / Electron build artifacts
+node_modules/
+out/
+dist/
+*.log
+
+# Local CV library (saved documents)
+saved-cvs/

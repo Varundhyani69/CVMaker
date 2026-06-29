@@ -22,7 +22,7 @@ from models import (
 )
 from llm_utils import initialize_llm_provider, extract_json_from_response
 from pymupdf_rag import to_markdown
-from typing import List, Optional, Dict, Any
+from typing import Callable, List, Optional, Dict, Any
 from prompt import (
     DEFAULT_MODEL,
     MODEL_PARAMETERS,
@@ -33,6 +33,12 @@ from prompts.template_manager import TemplateManager
 from transform import transform_parsed_data
 
 logger = logging.getLogger(__name__)
+
+# The fixed set of sections extracted (one sequential LLM call each). Defined at
+# module scope so both the existing extraction path and the progress-reporting
+# variant agree on the order and total count (used as ``total`` in progress
+# callbacks).
+SECTION_NAMES = ["basics", "work", "education", "skills", "projects", "awards"]
 
 
 class PDFHandler:
@@ -196,6 +202,85 @@ class PDFHandler:
             logger.error(f"Error calling Ollama: {e}")
             return None
 
+    def extract_json_fast(
+        self,
+        pdf_path: str,
+        on_progress: Optional[Callable[[str, int, int], None]] = None,
+    ) -> Optional[JSONResume]:
+        """Extract a CV PDF into a ``JSONResume`` using the fast deterministic path.
+
+        Strategy (PRIMARY = deterministic, FALLBACK = LLM):
+
+        1. Extract the PDF text once (pymupdf ``to_markdown``, ~0.6s).
+        2. Run the pure, no-LLM :func:`agent_service.heuristic_extract.heuristic_extract`
+           on that text. The user's CVs follow the app's regular template layout,
+           so this parse is near-instant and robust. If it returns a resume
+           (sufficient confidence), report progress complete and return it
+           **without any LLM call**.
+        3. Only if the deterministic parse returns ``None`` (low confidence) fall
+           back to the existing per-section LLM extraction
+           (:meth:`_extract_all_sections_separately`), forwarding ``on_progress``
+           so the caller still gets per-section updates for the slow path.
+
+        ``on_progress(stage, completed, total)`` is best-effort and mirrors the
+        callback shape used by the LLM path. For the deterministic path it is
+        invoked once for ``("parsing", 0, 1)`` and once for ``("parsing", 1, 1)``
+        on success. A raising callback never breaks extraction. Returns ``None``
+        only when both the deterministic parse and the LLM fallback fail (or the
+        PDF text could not be read).
+        """
+        # Imported lazily so importing pdf.py never hard-depends on the parser
+        # module and to keep the heuristic path self-contained.
+        from agent_service.heuristic_extract import heuristic_extract
+
+        def _emit(stage: str, completed: int, total: int) -> None:
+            if on_progress is None:
+                return
+            try:
+                on_progress(stage, completed, total)
+            except Exception as cb_error:  # noqa: BLE001 - progress is best-effort
+                logger.warning(
+                    f"⚠️ progress callback raised for {stage}: {cb_error}"
+                )
+
+        try:
+            logger.debug(f"📄 Extracting text from PDF (fast path): {pdf_path}")
+            _emit("reading", 0, 1)
+            text_content = self.extract_text_from_pdf(pdf_path)
+
+            if not text_content:
+                logger.error("❌ Failed to extract text from PDF")
+                return None
+
+            logger.debug(
+                f"✅ Successfully extracted {len(text_content)} characters from PDF"
+            )
+
+            # PRIMARY: deterministic parse (no LLM).
+            start_time = time.time()
+            _emit("parsing", 0, 1)
+            resume = heuristic_extract(text_content)
+            if resume is not None:
+                logger.info(
+                    f"⚡ Deterministic parse succeeded in "
+                    f"{time.time() - start_time:.3f}s (no LLM)."
+                )
+                _emit("parsing", 1, 1)
+                return resume
+
+            # FALLBACK: the deterministic parser was not confident — use the LLM.
+            logger.info(
+                "🔁 Deterministic parse not confident; falling back to "
+                "per-section LLM extraction."
+            )
+            return self._extract_all_sections_separately(
+                text_content, on_progress=on_progress
+            )
+
+        except Exception as e:
+            logger.error(f"❌ Error during fast PDF to JSON extraction: {e}")
+            return None
+
     def extract_json_from_pdf(self, pdf_path: str) -> Optional[JSONResume]:
         try:
             logger.debug(f"📄 Extracting text from PDF: {pdf_path}")
@@ -211,6 +296,47 @@ class PDFHandler:
 
             logger.debug("🔄 Extracting all sections separately...")
             return self._extract_all_sections_separately(text_content)
+
+        except Exception as e:
+            logger.error(f"❌ Error during PDF to JSON extraction: {e}")
+            return None
+
+    def extract_json_from_pdf_progress(
+        self,
+        pdf_path: str,
+        on_progress: Optional[Callable[[str, int, int], None]] = None,
+    ) -> Optional[JSONResume]:
+        """Extract a CV PDF into a ``JSONResume`` while reporting per-section progress.
+
+        Behaves exactly like :meth:`extract_json_from_pdf` (same six sequential
+        section LLM calls, same ``Optional[JSONResume]`` result, ``None`` on any
+        failure) but additionally invokes ``on_progress(stage, completed, total)``
+        once before each section is extracted, where ``stage`` is the section
+        name about to be extracted (e.g. ``"skills"``), ``completed`` is the
+        number of sections already finished (the first section reports ``0`` and
+        the last reports ``len(SECTION_NAMES) - 1``), and ``total`` is the fixed
+        section count (``len(SECTION_NAMES)`` == 6).
+
+        ``on_progress`` is best-effort: a raising callback is swallowed so
+        progress reporting can never break extraction. Passing ``None`` makes
+        this identical to the non-progress method.
+        """
+        try:
+            logger.debug(f"📄 Extracting text from PDF: {pdf_path}")
+            text_content = self.extract_text_from_pdf(pdf_path)
+
+            if not text_content:
+                logger.error("❌ Failed to extract text from PDF")
+                return None
+
+            logger.debug(
+                f"✅ Successfully extracted {len(text_content)} characters from PDF"
+            )
+
+            logger.debug("🔄 Extracting all sections separately (with progress)...")
+            return self._extract_all_sections_separately(
+                text_content, on_progress=on_progress
+            )
 
         except Exception as e:
             logger.error(f"❌ Error during PDF to JSON extraction: {e}")
@@ -264,11 +390,14 @@ class PDFHandler:
         return None
 
     def _extract_all_sections_separately(
-        self, text_content: str
+        self,
+        text_content: str,
+        on_progress: Optional[Callable[[str, int, int], None]] = None,
     ) -> Optional[JSONResume]:
         start_time = time.time()
 
-        sections = ["basics", "work", "education", "skills", "projects", "awards"]
+        sections = SECTION_NAMES
+        total = len(sections)
 
         complete_resume = {
             "basics": None,
@@ -286,7 +415,18 @@ class PDFHandler:
             "meta": None,
         }
 
-        for section_name in sections:
+        for completed, section_name in enumerate(sections):
+            # Report progress just before starting this section's LLM call.
+            # ``completed`` is the number of sections already finished, so the
+            # current stage shows e.g. "skills 3/6" while it is being worked on.
+            if on_progress is not None:
+                try:
+                    on_progress(section_name, completed, total)
+                except Exception as cb_error:  # noqa: BLE001 - progress is best-effort
+                    logger.warning(
+                        f"⚠️ progress callback raised for {section_name}: {cb_error}"
+                    )
+
             section_data = self._extract_section_data(text_content, section_name)
 
             if section_data:
