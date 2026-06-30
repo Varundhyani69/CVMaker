@@ -38,6 +38,7 @@ import {
     type JSONResume,
 } from "../../../shared/cv-document";
 import type { OptimizeResult } from "../../../shared/ipc";
+import { computeKeywordMatch } from "../../../shared/keyword-match";
 import { deriveOptimizeResultView, formatScore } from "../state/optimizeResultView";
 import { base64ToPdfUrl } from "../state/pdfPreview";
 import {
@@ -51,6 +52,10 @@ import {
 export interface OptimizeResultsProps {
     /** The optimize loop result from `window.api.optimize`. */
     result: OptimizeResult;
+    /** The target JD text, used to compute the JD keyword-match metric (Pure). */
+    jd?: string;
+    /** The original (input) resume, to show keyword match before→after. */
+    originalResume?: JSONResume | null;
 }
 
 /**
@@ -64,8 +69,25 @@ function wrapResumeForRender(resume: JSONResume): CVDocument {
 }
 
 /** The JD_Optimizer final results + optimized-CV preview view. */
-export function OptimizeResults({ result }: OptimizeResultsProps): React.JSX.Element {
+export function OptimizeResults({ result, jd, originalResume }: OptimizeResultsProps): React.JSX.Element {
     const view = useMemo(() => deriveOptimizeResultView(result), [result]);
+
+    // JD keyword match (the real ATS keyword metric) for the FINAL CV, and for
+    // the original input CV so we can show a before→after when they differ. This
+    // is deterministic/instant and is shown SEPARATELY from the hiring-agent
+    // quality score the loop optimizes — the two measure different things.
+    const keywordMatch = useMemo(() => {
+        const text = (jd ?? "").trim();
+        if (!text) {
+            return null;
+        }
+        const after = computeKeywordMatch(text, result.final_cv_document);
+        if (after.total === 0) {
+            return null;
+        }
+        const before = originalResume ? computeKeywordMatch(text, originalResume) : null;
+        return { before, after };
+    }, [jd, originalResume, result.final_cv_document]);
 
     // Render the final optimized CV_Document through the SAME LaTeX_Renderer the
     // CV_Builder uses (Req 8.5). We re-render whenever the returned document
@@ -156,7 +178,7 @@ export function OptimizeResults({ result }: OptimizeResultsProps): React.JSX.Ele
                     <span style={scoreValueStyle}>{formatScore(view.finalScore)}</span>
                 </div>
                 <div style={scoreCardStyle}>
-                    <span style={scoreLabelStyle}>Original ATS score</span>
+                    <span style={scoreLabelStyle}>Original quality score</span>
                     <span style={{ ...scoreValueStyle, color: "#475467" }}>
                         {formatScore(view.originalScore)}
                     </span>
@@ -176,6 +198,38 @@ export function OptimizeResults({ result }: OptimizeResultsProps): React.JSX.Ele
                     </div>
                 )}
             </div>
+
+            <p style={hintTextStyle}>
+                This is the hiring-agent&apos;s <strong>resume-quality</strong> judgment
+                (open-source, projects, production, skills) — a different axis from JD keyword
+                matching. A strong CV can plateau here while still matching the JD&apos;s keywords
+                well.
+            </p>
+
+            {/* ── JD keyword match (ATS) — the real keyword metric, shown separately ── */}
+            {keywordMatch && (
+                <div style={keywordMatchBoxStyle}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.5rem", flexWrap: "wrap" }}>
+                        <span style={{ fontWeight: 700, color: "#101828", fontSize: "0.9rem" }}>
+                            JD keyword match (ATS)
+                        </span>
+                        <span style={{ fontWeight: 800, fontSize: "1.25rem", color: "#6941c6" }}>
+                            {keywordMatch.before &&
+                                keywordMatch.before.score !== keywordMatch.after.score && (
+                                    <span style={{ color: "#98a2b3", fontWeight: 600, fontSize: "0.95rem" }}>
+                                        {keywordMatch.before.score}% →{" "}
+                                    </span>
+                                )}
+                            {keywordMatch.after.score}%
+                        </span>
+                    </div>
+                    <p style={{ ...hintTextStyle, marginTop: "0.3rem" }}>
+                        Your CV covers {keywordMatch.after.matched.length} of{" "}
+                        {keywordMatch.after.total} detected JD keywords. Add more matches from the
+                        &quot;Keyword match&quot; panel above (only ones you genuinely have).
+                    </p>
+                </div>
+            )}
 
             {/* Non-regression guarantee note (Req 9.3) — not applicable to an
                 interrupted run, which never completed the comparison (Req 8.6). */}
@@ -330,6 +384,14 @@ const scoreRowStyle: React.CSSProperties = {
     gap: "0.75rem",
     flexWrap: "wrap",
     marginTop: "0.85rem",
+};
+
+const keywordMatchBoxStyle: React.CSSProperties = {
+    marginTop: "0.75rem",
+    padding: "0.7rem 0.85rem",
+    background: "#f9f5ff",
+    border: "1px solid #e9d7fe",
+    borderRadius: 8,
 };
 
 const scoreCardStyle: React.CSSProperties = {

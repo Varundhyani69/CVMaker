@@ -43,6 +43,7 @@ import type {
     Skill,
     Work,
 } from "../../shared/cv-document";
+import { resolveSectionTitle } from "../../shared/cv-document";
 import { escapeLatex, escapeLatexUrl } from "../../shared/latex-escape";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -207,14 +208,17 @@ function renderHeader(basics: Basics | null | undefined): string {
 }
 
 /** SKILLS block: one `tabular` row per skill category (Req 4.2). */
-function renderSkills(skills: readonly Skill[] | null | undefined): string {
+function renderSkills(
+    skills: readonly Skill[] | null | undefined,
+    title = "SKILLS"
+): string {
     // Only categories with a label produce a row; an empty tabular is invalid
     // LaTeX, so when there are no rows we emit just the section heading.
     const rows = (skills ?? []).filter((s) => hasText(s?.name));
     if (rows.length === 0) {
-        return [banner("SKILLS"), "\\section{SKILLS}"].join("\n");
+        return [banner(title), `\\section{${escapeLatex(title)}}`].join("\n");
     }
-    const lines: string[] = [banner("SKILLS"), "\\section{SKILLS}", "\\begin{tabular}{p{3.8cm} p{14cm}}"];
+    const lines: string[] = [banner(title), `\\section{${escapeLatex(title)}}`, "\\begin{tabular}{p{3.8cm} p{14cm}}"];
     for (const skill of rows) {
         const values = (skill.keywords ?? []).filter(hasText).join(", ");
         lines.push(
@@ -233,23 +237,53 @@ function renderSkills(skills: readonly Skill[] | null | undefined): string {
  * NOTE: the JSON Resume `Project` model carries a single `url`, so one link is
  * emitted per project; its label is derived from the URL host.
  */
-function renderProjects(projects: readonly Project[] | null | undefined): string {
+function renderProjects(
+    projects: readonly Project[] | null | undefined,
+    title = "PROJECTS"
+): string {
     const list = projects ?? [];
     // An empty itemize is invalid LaTeX; emit only the heading when there are
     // no projects yet (e.g. a freshly created, unfilled CV).
     if (list.length === 0) {
-        return [banner("PROJECTS"), "\\section{PROJECTS}"].join("\n");
+        return [banner(title), `\\section{${escapeLatex(title)}}`].join("\n");
     }
-    const lines: string[] = [banner("PROJECTS"), "\\section{PROJECTS}", openItemize("1pt")];
+    const lines: string[] = [banner(title), `\\section{${escapeLatex(title)}}`, openItemize("1pt")];
     list.forEach((project, index) => {
         const title = project?.name ?? "";
         lines.push(`%--- ${title || `Project ${index + 1}`} ---`);
         const range = formatDateRange(project?.startDate, project?.endDate);
-        const titleTex = `\\item \\textbf{\\color{sectioncolor}${escapeLatex(title)}}`;
-        if (hasText(project?.url)) {
-            const label = /github\.com/i.test(project.url) ? "GitHub" : "Live";
-            lines.push(`${titleTex} $|$`);
-            lines.push(`${href(project.url, label)}${hfillDates(range)}`);
+        let titleTex = `\\item \\textbf{\\color{sectioncolor}${escapeLatex(title)}}`;
+        // Render the project's descriptive subtitle (e.g. "Full-Stack Billing
+        // System") after the name, matching the "Name | Subtitle | GitHub | Live"
+        // layout of the source template. Stored as `description` by extraction.
+        if (hasText(project?.description)) {
+            titleTex += ` $|$ \\textbf{${escapeLatex(project.description)}}`;
+        }
+
+        // Collect the project's links as (label, url) pairs. The dedicated
+        // githubUrl/liveUrl fields take precedence; the legacy single `url` is a
+        // fallback (labelled by host) so older saved CVs still render. Each link
+        // is appended after the title separated by " $|$ ", matching the
+        // template's "Title | GitHub | Live" layout.
+        const projectLinks: Array<{ label: string; url: string }> = [];
+        if (hasText(project?.githubUrl)) {
+            projectLinks.push({ label: "GitHub", url: project.githubUrl });
+        }
+        if (hasText(project?.liveUrl)) {
+            projectLinks.push({ label: "Live", url: project.liveUrl });
+        }
+        if (projectLinks.length === 0 && hasText(project?.url)) {
+            projectLinks.push({
+                label: /github\.com/i.test(project.url) ? "GitHub" : "Live",
+                url: project.url,
+            });
+        }
+
+        if (projectLinks.length > 0) {
+            const linksTex = projectLinks
+                .map((link) => href(link.url, link.label))
+                .join(" $|$ ");
+            lines.push(`${titleTex} $|$ ${linksTex}${hfillDates(range)}`);
         } else {
             lines.push(`${titleTex}${hfillDates(range)}`);
         }
@@ -277,12 +311,15 @@ function renderProjects(projects: readonly Project[] | null | undefined): string
 }
 
 /** CERTIFICATIONS block: `name -- \href{url}{issuer} \hfill date`. */
-function renderCertifications(certs: readonly Certificate[] | null | undefined): string {
+function renderCertifications(
+    certs: readonly Certificate[] | null | undefined,
+    title = "CERTIFICATIONS"
+): string {
     const list = certs ?? [];
     if (list.length === 0) {
-        return [banner("CERTIFICATIONS"), "\\section{CERTIFICATIONS}"].join("\n");
+        return [banner(title), `\\section{${escapeLatex(title)}}`].join("\n");
     }
-    const lines: string[] = [banner("CERTIFICATIONS"), "\\section{CERTIFICATIONS}", openItemize("1pt")];
+    const lines: string[] = [banner(title), `\\section{${escapeLatex(title)}}`, openItemize("1pt")];
     for (const cert of list) {
         const name = escapeLatex(cert?.name ?? "");
         let issuerPart = "";
@@ -301,12 +338,15 @@ function renderCertifications(certs: readonly Certificate[] | null | undefined):
 }
 
 /** ACHIEVEMENTS block: `title \hfill date` (title falls back to summary). */
-function renderAchievements(awards: readonly Award[] | null | undefined): string {
+function renderAchievements(
+    awards: readonly Award[] | null | undefined,
+    title = "ACHIEVEMENTS"
+): string {
     const list = awards ?? [];
     if (list.length === 0) {
-        return [banner("ACHIEVEMENTS"), "\\section{ACHIEVEMENTS}"].join("\n");
+        return [banner(title), `\\section{${escapeLatex(title)}}`].join("\n");
     }
-    const lines: string[] = [banner("ACHIEVEMENTS"), "\\section{ACHIEVEMENTS}", openItemize("1pt")];
+    const lines: string[] = [banner(title), `\\section{${escapeLatex(title)}}`, openItemize("1pt")];
     for (const award of list) {
         const text = hasText(award?.title) ? award.title : award?.summary ?? "";
         const date = hfillDates(formatDate(award?.date));
@@ -328,9 +368,9 @@ function renderWorkSection(
 ): string {
     const list = work ?? [];
     if (list.length === 0) {
-        return [banner(title), `\\section{${title}}`].join("\n");
+        return [banner(title), `\\section{${escapeLatex(title)}}`].join("\n");
     }
-    const lines: string[] = [banner(title), `\\section{${title}}`, openItemize("2pt")];
+    const lines: string[] = [banner(title), `\\section{${escapeLatex(title)}}`, openItemize("2pt")];
     for (const entry of list) {
         const role = hasText(entry?.position) ? entry.position : entry?.name ?? "";
         const org = hasText(entry?.position) ? entry?.name : undefined; // name already used as role otherwise
@@ -361,16 +401,22 @@ function renderWorkSection(
  * OTHER EXPERIENCES block from `work` entries: bold role, optional linked
  * organization, right-aligned dates, and a nested bullet list of highlights.
  */
-function renderOtherExperiences(work: readonly Work[] | null | undefined): string {
-    return renderWorkSection(work, "OTHER EXPERIENCES");
+function renderOtherExperiences(
+    work: readonly Work[] | null | undefined,
+    title = "OTHER EXPERIENCES"
+): string {
+    return renderWorkSection(work, title);
 }
 
 /**
  * EXPERIENCE block from `work` entries — same layout as OTHER EXPERIENCES but
  * titled `\section{EXPERIENCE}` (the built-in `experience` kind).
  */
-function renderExperience(work: readonly Work[] | null | undefined): string {
-    return renderWorkSection(work, "EXPERIENCE");
+function renderExperience(
+    work: readonly Work[] | null | undefined,
+    title = "EXPERIENCE"
+): string {
+    return renderWorkSection(work, title);
 }
 
 /**
@@ -381,12 +427,15 @@ function renderExperience(work: readonly Work[] | null | undefined): string {
  * institution line carries no right-aligned location; the dates are placed on
  * the detail line instead.
  */
-function renderEducation(education: readonly Education[] | null | undefined): string {
+function renderEducation(
+    education: readonly Education[] | null | undefined,
+    title = "EDUCATION"
+): string {
     const list = education ?? [];
     if (list.length === 0) {
-        return [banner("EDUCATION"), "\\section{EDUCATION}"].join("\n");
+        return [banner(title), `\\section{${escapeLatex(title)}}`].join("\n");
     }
-    const lines: string[] = [banner("EDUCATION"), "\\section{EDUCATION}", openItemize("2pt")];
+    const lines: string[] = [banner(title), `\\section{${escapeLatex(title)}}`, openItemize("2pt")];
     for (const edu of list) {
         const institution = escapeLatex(edu?.institution ?? "");
         lines.push(`\\item \\textbf{\\color{sectioncolor}${institution}} \\\\`);
@@ -490,23 +539,26 @@ function stringifyItem(item: unknown): string {
 
 /** Dispatch one section descriptor to its block generator. */
 function renderSection(section: CVSection, resume: JSONResume): string {
+    // Per-session customizable headings: every built-in kind honors an explicit
+    // `section.title` override, falling back to its conventional default.
+    const title = resolveSectionTitle(section);
     switch (section.kind) {
         case "header":
             return renderHeader(resume.basics);
         case "skills":
-            return renderSkills(resume.skills);
+            return renderSkills(resume.skills, title);
         case "projects":
-            return renderProjects(resume.projects);
+            return renderProjects(resume.projects, title);
         case "experience":
-            return renderExperience(resume.work);
+            return renderExperience(resume.work, title);
         case "certifications":
-            return renderCertifications(resume.certificates);
+            return renderCertifications(resume.certificates, title);
         case "achievements":
-            return renderAchievements(resume.awards);
+            return renderAchievements(resume.awards, title);
         case "other":
-            return renderOtherExperiences(resume.work);
+            return renderOtherExperiences(resume.work, title);
         case "education":
-            return renderEducation(resume.education);
+            return renderEducation(resume.education, title);
         case "custom":
             return renderCustom(section);
         default: {

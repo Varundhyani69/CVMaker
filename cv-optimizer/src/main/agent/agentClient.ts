@@ -28,6 +28,7 @@ import type {
     OptimizeProgressPayload,
     OptimizeResult,
     RecommendResult,
+    TailorResult,
     ScoreResult,
 } from "../../shared/ipc";
 
@@ -203,7 +204,12 @@ export class AgentClient {
                     });
                     break;
                 case "result":
-                    result = { cv_document: event.cv_document as ExtractResult["cv_document"] };
+                    result = {
+                        cv_document: event.cv_document as ExtractResult["cv_document"],
+                        section_titles: event.section_titles as
+                            | ExtractResult["section_titles"]
+                            | undefined,
+                    };
                     break;
                 case "error":
                     errorEvent = {
@@ -254,6 +260,14 @@ export class AgentClient {
     recommend(doc: CVDocument, jd: string): Promise<RecommendResult> {
         return this.post<RecommendResult>(
             "/recommend-skills",
+            this.withProvider({ cv_document: doc.resume, jd })
+        );
+    }
+
+    /** `POST /tailor-bullets` — rephrase CV bullets to align with a JD. */
+    tailorBullets(doc: CVDocument, jd: string): Promise<TailorResult> {
+        return this.post<TailorResult>(
+            "/tailor-bullets",
             this.withProvider({ cv_document: doc.resume, jd })
         );
     }

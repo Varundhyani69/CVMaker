@@ -28,6 +28,7 @@ import {
     createEmptyCVDocument,
     type CVDocument,
     type JSONResume,
+    type SectionKind,
 } from "../../../shared/cv-document";
 import {
     INITIAL_EXTRACT_PROGRESS,
@@ -61,9 +62,51 @@ export function resolveImportedName(resume: JSONResume | null | undefined): stri
  * (Req 3.1). Built as `{ ...createEmptyCVDocument(name), resume }` so ALL the
  * default sections render with the imported content. Pure aside from the
  * generated id/timestamp in `createEmptyCVDocument`.
+ *
+ * When `sectionTitles` is provided (the user's ORIGINAL headings captured during
+ * extraction, keyed by canonical section key), the matching sections' headings
+ * are overridden so the built CV preserves the user's own wording — e.g. work
+ * content keeps its "OTHER EXPERIENCES" heading instead of the built-in
+ * "EXPERIENCE" default. Unknown/absent keys are ignored.
  */
-export function buildImportedDocument(resume: JSONResume): CVDocument {
-    return { ...createEmptyCVDocument(resolveImportedName(resume)), resume };
+export function buildImportedDocument(
+    resume: JSONResume,
+    sectionTitles?: Record<string, string> | null
+): CVDocument {
+    const base = { ...createEmptyCVDocument(resolveImportedName(resume)), resume };
+    if (!sectionTitles || Object.keys(sectionTitles).length === 0) {
+        return base;
+    }
+
+    // Canonical extract key → the section kind(s) it maps to. Both work headings
+    // collapse onto `resume.work`; the default sections carry the `experience`
+    // kind for it, so applying the captured heading there preserves the user's
+    // own label. Mirrors SECTION_KEY_TO_KINDS in heuristic_extract.py.
+    const KEY_TO_KINDS: Record<string, SectionKind[]> = {
+        skills: ["skills"],
+        projects: ["projects"],
+        work: ["experience", "other"],
+        certificates: ["certifications"],
+        awards: ["achievements"],
+        education: ["education"],
+    };
+
+    const applied = new Set<string>();
+    const sections = base.sections.map((section) => {
+        for (const [key, kinds] of Object.entries(KEY_TO_KINDS)) {
+            if (applied.has(key)) {
+                continue;
+            }
+            const heading = sectionTitles[key]?.trim();
+            if (heading && kinds.includes(section.kind)) {
+                applied.add(key);
+                return { ...section, title: heading };
+            }
+        }
+        return section;
+    });
+
+    return { ...base, sections };
 }
 
 /**
@@ -153,7 +196,7 @@ export function usePdfImport(): PdfImportController {
                     setError(IMPORT_FAILED_MESSAGE);
                     return;
                 }
-                const doc = buildImportedDocument(resume);
+                const doc = buildImportedDocument(resume, result?.section_titles);
                 setImportedName(doc.meta.name);
                 onLoaded(doc);
             } catch (caught) {

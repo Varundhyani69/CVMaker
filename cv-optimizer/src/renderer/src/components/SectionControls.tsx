@@ -23,7 +23,8 @@
 
 import { useState } from "react";
 
-import { createCustomSection } from "../../../shared/cv-document";
+import { createCustomSection, DEFAULT_SECTION_TITLES } from "../../../shared/cv-document";
+import type { CVSection } from "../../../shared/cv-document";
 import { addableSectionOptions } from "../state/addableSections";
 import type { CVDocumentController } from "../state/useCVDocument";
 
@@ -120,9 +121,79 @@ export function SectionToolbar({
     );
 }
 
-/** Props for {@link AddSectionControl}. */
-export interface AddSectionControlProps {
+/** Props for {@link SectionHeadingEditor}. */
+export interface SectionHeadingEditorProps {
     /** The shared CV_Document controller. */
+    controller: CVDocumentController;
+    /** The section whose heading is being edited. */
+    section: CVSection;
+}
+
+const headingEditorWrapStyle: React.CSSProperties = {
+    marginBottom: "0.6rem",
+};
+
+const headingEditorLabelStyle: React.CSSProperties = {
+    display: "block",
+    fontSize: "0.7rem",
+    fontWeight: 700,
+    color: "#98a2b3",
+    textTransform: "uppercase",
+    letterSpacing: "0.04em",
+    marginBottom: "0.25rem",
+};
+
+const headingEditorInputStyle: React.CSSProperties = {
+    width: "100%",
+    padding: "0.4rem 0.6rem",
+    border: "1px solid #d0d5dd",
+    borderRadius: 6,
+    fontSize: "0.95rem",
+    fontWeight: 700,
+    color: "#2a2f36",
+    fontFamily: "inherit",
+    boxSizing: "border-box",
+};
+
+/**
+ * Per-section heading editor (customizable section headings). Lets the user
+ * rename ANY built-in section's heading for the current session; the value is
+ * stored on {@link CVSection.title} and the LaTeX_Renderer honors it via
+ * `resolveSectionTitle`. Leaving it blank restores the built-in default
+ * ({@link DEFAULT_SECTION_TITLES}) shown as the placeholder.
+ *
+ * `custom` sections edit their title inside their own editor, and the `header`
+ * section has no heading, so {@link FormPane} renders this control only for the
+ * other built-in kinds.
+ */
+export function SectionHeadingEditor({
+    controller,
+    section,
+}: SectionHeadingEditorProps): React.JSX.Element {
+    const placeholder = DEFAULT_SECTION_TITLES[section.kind] || "Section heading";
+    return (
+        <div style={headingEditorWrapStyle}>
+            <label style={headingEditorLabelStyle} htmlFor={`section-heading-${section.id}`}>
+                Section heading
+            </label>
+            <input
+                id={`section-heading-${section.id}`}
+                style={headingEditorInputStyle}
+                type="text"
+                value={section.title ?? ""}
+                placeholder={placeholder}
+                aria-label="Section heading"
+                onChange={(event) => {
+                    const next = event.target.value;
+                    controller.updateSection(section.id, (s) => ({ ...s, title: next }));
+                }}
+            />
+        </div>
+    );
+}
+
+/** Props for {@link AddSectionControl}. */
+export interface AddSectionControlProps {    /** The shared CV_Document controller. */
     controller: CVDocumentController;
 }
 

@@ -132,7 +132,7 @@ describe("deriveOptimizeResultView — scorer failure (Req 8.6)", () => {
         expect(view.comparisonHeadline).toContain("scoring failed");
         expect(view.comparisonDetail).toContain("last one that was successfully scored");
         // The returned score is reframed and the comparison framing is suppressed.
-        expect(view.finalScoreLabel).toBe("Last successfully scored ATS");
+        expect(view.finalScoreLabel).toBe("Last successfully scored (quality)");
         expect(view.showComparison).toBe(false);
         expect(view.improved).toBe(false);
     });

@@ -179,8 +179,8 @@ export function deriveOptimizeResultView(result: OptimizeResult): OptimizeResult
         comparisonHeadline,
         comparisonDetail,
         finalScoreLabel: isScorerFailure
-            ? "Last successfully scored ATS"
-            : "Final ATS score",
+            ? "Last successfully scored (quality)"
+            : "Final resume-quality score",
         showComparison: !isScorerFailure,
         isScorerFailure,
         scorerFailureMessage: isScorerFailure

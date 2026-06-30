@@ -106,6 +106,9 @@ export function registerIpcHandlers(): void {
     handle(IpcChannels.recommend, (_event, doc: CVDocument, jd: string) =>
         getAgentClient().recommend(doc, jd)
     );
+    handle(IpcChannels.tailorBullets, (_event, doc: CVDocument, jd: string) =>
+        getAgentClient().tailorBullets(doc, jd)
+    );
     handle(
         IpcChannels.optimize,
         (

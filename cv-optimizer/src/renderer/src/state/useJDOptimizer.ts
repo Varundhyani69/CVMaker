@@ -24,12 +24,11 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import {
-    createEmptyCVDocument,
-    type CVDocument,
-    type JSONResume,
-} from "../../../shared/cv-document";
-import type { ComfortLevel, OptimizeResult } from "../../../shared/ipc";
+import { type CVDocument } from "../../../shared/cv-document";
+import { addKeywordsToResume } from "../../../shared/keyword-match";
+import { applyTailoredEntries } from "./tailorBullets";
+import { buildImportedDocument } from "./usePdfImport";
+import type { ComfortLevel, OptimizeResult, TailoredEntry } from "../../../shared/ipc";
 import { EMPTY_JD_STATE, hasJD, readJD, storeJD, type JDState } from "./jdStore";
 import {
     INITIAL_EXTRACT_PROGRESS,
@@ -74,6 +73,16 @@ export type OptimizeRunStatus =
     | { kind: "done"; result: OptimizeResult }
     | { kind: "error"; message: string };
 
+/** Status of the JD bullet-tailoring request (honesty-gated keyword alignment). */
+export type TailorStatus =
+    | { kind: "idle" }
+    | { kind: "loading" }
+    /** The LLM proposed changes to these entries (await user review/approval). */
+    | { kind: "loaded"; entries: TailoredEntry[] }
+    /** The LLM ran but proposed no changes. */
+    | { kind: "empty" }
+    | { kind: "error"; message: string };
+
 /**
  * The JD_Optimizer ingestion controller returned by {@link useJDOptimizer}.
  * Holds the ingested CV + JD and the ingestion actions; later Feature 2 tasks
@@ -112,6 +121,9 @@ export interface JDOptimizerController {
     /** Status of the (stubbed) optimize run; full presentation lands in task 14.1. */
     optimizeRun: OptimizeRunStatus;
 
+    /** Status of the JD bullet-tailoring request (keyword alignment of bullets). */
+    tailor: TailorStatus;
+
     /**
      * Determinate per-iteration progress for the in-flight optimization, folded
      * from the `/optimize-stream` progress events (Req 8.1, 8.4). `active` is
@@ -132,6 +144,12 @@ export interface JDOptimizerController {
     ingestFromLibrary: (idOrPath: string) => Promise<void>;
     /** Use an already-loaded CV_Document directly (e.g. handed over from the builder). */
     setCvDocument: (doc: CVDocument | null) => void;
+    /**
+     * Add user-confirmed JD keywords into the ingested CV's Skills section
+     * (deterministic, honesty-gated insertion). No-op when no CV is ingested.
+     * The keyword-match report recomputes from the updated CV automatically.
+     */
+    applyKeywords: (displays: readonly string[]) => void;
     /** Store the JD text as the optimization target (Req 6.3). Clears any JD prompt. */
     setJD: (text: string) => void;
     /**
@@ -150,16 +168,25 @@ export interface JDOptimizerController {
     /** Assign a Comfort_Level to a recommendation, updating the comfort map (Req 7.2). */
     setComfort: (skill: string, comfort: ComfortLevel) => void;
     /**
+     * Ask the Agent_Service to rephrase the CV's project/experience bullets so
+     * they mirror the JD's terminology (honesty-preserving). Requires a CV and a
+     * non-empty JD; populates {@link JDOptimizerController.tailor} with the
+     * proposed before/after changes for the user to review.
+     */
+    tailorBullets: () => Promise<void>;
+    /**
+     * Apply the user-approved tailored entries back into the ingested CV
+     * (replacing those entries' bullets), and clear the tailor state.
+     */
+    applyTailored: (approved: readonly TailoredEntry[]) => void;
+    /** Discard the current tailor proposals without applying any. */
+    dismissTailor: () => void;
+    /**
      * Stub for task 14.1: hand the CV + JD + comfort map to `window.api.optimize`
      * and store the {@link OptimizeResult}. The full results presentation (history,
      * non-regression comparison, re-render) is task 14.x.
      */
     runOptimize: () => Promise<void>;
-}
-
-/** Wrap an extracted/loaded {@link JSONResume} into a render-ready CV_Document. */
-function cvDocumentFromResume(resume: JSONResume, name: string): CVDocument {
-    return { ...createEmptyCVDocument(name), resume };
 }
 
 /** Best-effort friendly message for an extraction failure (Req 6.5). */
@@ -187,6 +214,7 @@ export function useJDOptimizer(initial?: CVDocument | null): JDOptimizerControll
     const [jdPrompt, setJdPrompt] = useState<string | null>(null);
     const [recommend, setRecommend] = useState<RecommendState>(INITIAL_RECOMMEND_STATE);
     const [optimizeRun, setOptimizeRun] = useState<OptimizeRunStatus>({ kind: "idle" });
+    const [tailor, setTailor] = useState<TailorStatus>({ kind: "idle" });
     const [optimizeProgress, setOptimizeProgress] = useState<OptimizeProgressState>(
         INITIAL_OPTIMIZE_PROGRESS
     );
@@ -220,6 +248,17 @@ export function useJDOptimizer(initial?: CVDocument | null): JDOptimizerControll
 
     const setCvDocument = useCallback((doc: CVDocument | null) => {
         setCvDocumentState(doc);
+    }, []);
+
+    const applyKeywords = useCallback((displays: readonly string[]) => {
+        if (!displays || displays.length === 0) {
+            return;
+        }
+        setCvDocumentState((previous) =>
+            previous
+                ? { ...previous, resume: addKeywordsToResume(previous.resume, displays) }
+                : previous
+        );
     }, []);
 
     const setJD = useCallback((text: string) => {
@@ -267,8 +306,10 @@ export function useJDOptimizer(initial?: CVDocument | null): JDOptimizerControll
                 setIngestStatus({ kind: "error", message: EXTRACTION_FAILED_MESSAGE });
                 return;
             }
-            const name = resume.basics?.name?.trim() || "Imported CV";
-            setCvDocumentState(cvDocumentFromResume(resume, name));
+            // Preserve the user's original section headings (e.g. "OTHER
+            // EXPERIENCES") captured during extraction, the same way the Builder
+            // import does — so the JD-Optimizer doesn't relabel sections.
+            setCvDocumentState(buildImportedDocument(resume, result?.section_titles));
             setIngestStatus({ kind: "idle" });
         } catch (error) {
             // Surface the extraction failure with a clear message (Req 6.5).
@@ -352,6 +393,48 @@ export function useJDOptimizer(initial?: CVDocument | null): JDOptimizerControll
         }));
     }, []);
 
+    const tailorBullets = useCallback(async () => {
+        if (!hasJD(jd)) {
+            setJdPrompt(JD_REQUIRED_MESSAGE);
+            return;
+        }
+        setJdPrompt(null);
+        if (!cvDocument) {
+            setTailor({ kind: "error", message: "Import or load a CV before tailoring bullets." });
+            return;
+        }
+        if (!window.api?.tailorBullets) {
+            setTailor({ kind: "error", message: "Bullet tailoring is unavailable." });
+            return;
+        }
+        setTailor({ kind: "loading" });
+        try {
+            const result = await window.api.tailorBullets(cvDocument, readJD(jd));
+            const entries = result?.entries ?? [];
+            setTailor(entries.length === 0 ? { kind: "empty" } : { kind: "loaded", entries });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            setTailor({ kind: "error", message });
+        }
+    }, [jd, cvDocument]);
+
+    const applyTailored = useCallback((approved: readonly TailoredEntry[]) => {
+        if (!approved || approved.length === 0) {
+            setTailor({ kind: "idle" });
+            return;
+        }
+        setCvDocumentState((previous) =>
+            previous
+                ? { ...previous, resume: applyTailoredEntries(previous.resume, approved) }
+                : previous
+        );
+        setTailor({ kind: "idle" });
+    }, []);
+
+    const dismissTailor = useCallback(() => {
+        setTailor({ kind: "idle" });
+    }, []);
+
     // The `{ skill: Comfort_Level }` map handed to `/optimize` (Req 7.2, task 14.1).
     const comfortMap = useMemo(
         () => buildComfortMap(recommend.recommendations),
@@ -423,15 +506,20 @@ export function useJDOptimizer(initial?: CVDocument | null): JDOptimizerControll
             recommend,
             comfortMap,
             optimizeRun,
+            tailor,
             optimizeProgress,
             optimizeElapsedSeconds,
             ingestFromPdf,
             ingestFromLibrary,
             setCvDocument,
+            applyKeywords,
             setJD,
             requestOptimize,
             getRecommendations,
             setComfort,
+            tailorBullets,
+            applyTailored,
+            dismissTailor,
             runOptimize,
         }),
         [
@@ -444,15 +532,20 @@ export function useJDOptimizer(initial?: CVDocument | null): JDOptimizerControll
             recommend,
             comfortMap,
             optimizeRun,
+            tailor,
             optimizeProgress,
             optimizeElapsedSeconds,
             ingestFromPdf,
             ingestFromLibrary,
             setCvDocument,
+            applyKeywords,
             setJD,
             requestOptimize,
             getRecommendations,
             setComfort,
+            tailorBullets,
+            applyTailored,
+            dismissTailor,
             runOptimize,
         ]
     );

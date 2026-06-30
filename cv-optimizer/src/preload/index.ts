@@ -49,6 +49,8 @@ const api: CvApi = {
     extract: (pdfPath: string) => ipcRenderer.invoke(IpcChannels.extract, pdfPath),
     recommend: (doc: CVDocument, jd: string) =>
         ipcRenderer.invoke(IpcChannels.recommend, doc, jd),
+    tailorBullets: (doc: CVDocument, jd: string) =>
+        ipcRenderer.invoke(IpcChannels.tailorBullets, doc, jd),
     optimize: (
         doc: CVDocument,
         jd: string,

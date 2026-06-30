@@ -180,6 +180,8 @@ export const ProjectSchema = z.object({
     description: optStr,
     highlights: optStrArr,
     url: optStr,
+    githubUrl: optStr,
+    liveUrl: optStr,
     technologies: optStrArr,
     skills: optStrArr,
 });

@@ -20,12 +20,15 @@
  * @module renderer/components/JDOptimizer
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { ComfortLevel, LibraryEntry } from "../../../shared/ipc";
+import { computeKeywordMatch } from "../../../shared/keyword-match";
 import { useJDOptimizer } from "../state/useJDOptimizer";
 import { COMFORT_OPTIONS } from "../state/recommendationState";
 import { ExtractProgressIndicator } from "./ExtractProgressIndicator";
+import { KeywordMatchPanel } from "./KeywordMatchPanel";
+import { TailorReviewPanel } from "./TailorReviewPanel";
 import {
     describeBestScore,
     describeOptimizeProgress,
@@ -77,7 +80,7 @@ export function JDOptimizer(): React.JSX.Element {
     const { cvDocument, jd, ingestStatus, jdPrompt, recommend, comfortMap, optimizeRun } =
         controller;
     const { extractProgress, extractElapsedSeconds } = controller;
-    const { optimizeProgress, optimizeElapsedSeconds } = controller;
+    const { optimizeProgress, optimizeElapsedSeconds, tailor } = controller;
     const cvName = cvDocument?.resume.basics?.name?.trim() || cvDocument?.meta.name?.trim();
 
     const handleLoadFromLibrary = (): void => {
@@ -87,6 +90,13 @@ export function JDOptimizer(): React.JSX.Element {
     };
 
     const gatedCount = Object.keys(comfortMap).length;
+
+    // Deterministic, instant JD keyword-match report from the current CV + JD.
+    const keywordReport = useMemo(
+        () => computeKeywordMatch(jd.text, cvDocument?.resume ?? null),
+        [jd.text, cvDocument]
+    );
+    const hasJdText = jd.text.trim().length > 0;
 
     return (
         <section
@@ -184,6 +194,58 @@ export function JDOptimizer(): React.JSX.Element {
                     <p style={hintStyle}>
                         The job description is stored locally as your optimization target.
                     </p>
+                </div>
+            </fieldset>
+
+            {/* ── JD keyword match (ATS) — deterministic, instant ────────────────── */}
+            <fieldset style={fieldsetStyle}>
+                <legend style={legendStyle}>Keyword match (ATS)</legend>
+                <KeywordMatchPanel
+                    report={keywordReport}
+                    hasCv={cvDocument !== null}
+                    hasJd={hasJdText}
+                    onAdd={(displays) => controller.applyKeywords(displays)}
+                />
+
+                {/* Bullet tailoring: an LLM pass that rephrases existing bullets to
+                    mirror the JD's wording (honesty-gated, reviewed before applying). */}
+                <div style={{ marginTop: "1rem", borderTop: "1px solid #eceef1", paddingTop: "0.85rem" }}>
+                    <button
+                        type="button"
+                        style={addButtonStyle}
+                        onClick={() => void controller.tailorBullets()}
+                        disabled={!cvDocument || !hasJdText || tailor.kind === "loading"}
+                    >
+                        {tailor.kind === "loading"
+                            ? "Tailoring bullets…"
+                            : "Tailor my bullets to this JD"}
+                    </button>
+                    <p style={hintStyle}>
+                        Rephrases your project &amp; experience bullets to match the JD&apos;s wording
+                        using only what your CV already says. You review every change before it&apos;s
+                        applied. Uses the local model, so it can take a minute.
+                    </p>
+
+                    {tailor.kind === "loading" && (
+                        <p style={hintStyle}>Analyzing your bullets against the job description…</p>
+                    )}
+                    {tailor.kind === "error" && (
+                        <div role="alert" style={errorBannerStyle}>
+                            {tailor.message}
+                        </div>
+                    )}
+                    {tailor.kind === "empty" && (
+                        <div role="status" style={successBannerStyle}>
+                            No honest rephrasing found — your bullets already align well with this JD.
+                        </div>
+                    )}
+                    {tailor.kind === "loaded" && (
+                        <TailorReviewPanel
+                            entries={tailor.entries}
+                            onApply={(approved) => controller.applyTailored(approved)}
+                            onDismiss={() => controller.dismissTailor()}
+                        />
+                    )}
                 </div>
             </fieldset>
 
@@ -312,7 +374,13 @@ export function JDOptimizer(): React.JSX.Element {
             </div>
 
             {/* ── Step 5: results presentation (Req 8.1, 8.4, 8.5, 9.2–9.4) ─────── */}
-            {optimizeRun.kind === "done" && <OptimizeResults result={optimizeRun.result} />}
+            {optimizeRun.kind === "done" && (
+                <OptimizeResults
+                    result={optimizeRun.result}
+                    jd={jd.text}
+                    originalResume={cvDocument?.resume ?? null}
+                />
+            )}
         </section>
     );
 }

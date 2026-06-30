@@ -57,6 +57,8 @@ export const IpcChannels = {
     recommend: "cv:recommend",
     /** Run the optimize→score loop via the Agent_Service `/optimize`. */
     optimize: "cv:optimize",
+    /** Rephrase CV bullets to align with the JD via `/tailor-bullets`. */
+    tailorBullets: "cv:tailor-bullets",
     /** Open a native file dialog to pick a PDF to ingest (JD_Optimizer, Req 6.1). */
     openPdf: "cv:dialog:open-pdf",
 } as const;
@@ -199,11 +201,39 @@ export interface ScoreResult {
 /** Result of `/extract`: the JSONResume recovered from a PDF. */
 export interface ExtractResult {
     cv_document: JSONResume;
+    /**
+     * The user's ORIGINAL section headings captured during extraction, keyed by
+     * canonical section key (`skills`/`projects`/`work`/`certificates`/`awards`/
+     * `education`) → heading text (e.g. `{ work: "OTHER EXPERIENCES" }`). Used by
+     * the importer to preserve the user's own headings instead of the built-in
+     * defaults. Absent/empty when nothing was captured (e.g. the LLM fallback).
+     */
+    section_titles?: Record<string, string>;
 }
 
 /** Result of `/recommend-skills`. */
 export interface RecommendResult {
     recommendations: SkillRecommendation[];
+}
+
+/**
+ * One CV entry whose bullet points were rephrased to align with the JD's
+ * terminology (the response of `/tailor-bullets`). `original` and `tailored`
+ * have the same length; the renderer shows them side-by-side for per-change
+ * approval before applying. `kind` is `"project"` or `"work"` and `index` is the
+ * position in `resume.projects` / `resume.work`.
+ */
+export interface TailoredEntry {
+    kind: "project" | "work";
+    index: number;
+    name: string;
+    original: string[];
+    tailored: string[];
+}
+
+/** Result of `/tailor-bullets`: only the entries whose bullets changed. */
+export interface TailorResult {
+    entries: TailoredEntry[];
 }
 
 /**
@@ -306,6 +336,8 @@ export interface CvApi {
         comfort: Record<string, ComfortLevel>,
         config?: OptimizeConfig
     ): Promise<OptimizeResult>;
+    /** Rephrase the document's bullets to align with a JD (honesty-preserving). */
+    tailorBullets(doc: CVDocument, jd: string): Promise<TailorResult>;
     /**
      * Open a native open-file dialog filtered to PDFs and resolve with the
      * absolute path the user chose, or `null` if they cancelled (JD_Optimizer

@@ -146,6 +146,10 @@ export interface Project {
     description?: string | null;
     highlights?: string[] | null;
     url?: string | null;
+    /** Dedicated repository link (rendered as a "GitHub" link). */
+    githubUrl?: string | null;
+    /** Dedicated live/demo link (rendered as a "Live" link). */
+    liveUrl?: string | null;
     technologies?: string[] | null;
     skills?: string[] | null;
 }
@@ -201,6 +205,48 @@ export type SectionKind =
     | "other"
     | "education"
     | "custom";
+
+/**
+ * The default heading text for each built-in section kind. These are the
+ * conventional uppercase headings the university LaTeX template ships with.
+ * `header` has no `\section{...}` heading and `custom` carries its own
+ * user-supplied title, so both default to an empty string.
+ *
+ * Any section may OVERRIDE its heading via {@link CVSection.title} (per-session
+ * customizable headings); {@link resolveSectionTitle} resolves the effective
+ * heading, preferring an explicit `title` and falling back to the default here.
+ */
+export const DEFAULT_SECTION_TITLES: Record<SectionKind, string> = {
+    header: "",
+    skills: "SKILLS",
+    projects: "PROJECTS",
+    experience: "EXPERIENCE",
+    certifications: "CERTIFICATIONS",
+    achievements: "ACHIEVEMENTS",
+    other: "OTHER EXPERIENCES",
+    education: "EDUCATION",
+    custom: "",
+};
+
+/**
+ * Resolve a section's effective heading text (per-session customizable
+ * headings). Returns the section's explicit {@link CVSection.title} when it is a
+ * non-blank string, otherwise the built-in default for its `kind`
+ * ({@link DEFAULT_SECTION_TITLES}). Pure; never mutates its input.
+ *
+ * The `header` section has no heading (returns ""); a `custom` section with no
+ * title also returns "" (the renderer falls back to a generic placeholder).
+ *
+ * @param section - The section whose heading to resolve.
+ * @returns The heading text to render (may be empty for `header`/untitled custom).
+ */
+export function resolveSectionTitle(section: CVSection): string {
+    const explicit = section.title?.trim();
+    if (explicit && explicit.length > 0) {
+        return explicit;
+    }
+    return DEFAULT_SECTION_TITLES[section.kind] ?? "";
+}
 
 /**
  * A structured entry for an extra/custom section (e.g. Training, Experience,
@@ -577,7 +623,8 @@ export function mockCVDocument(name?: string): CVDocument {
         projects: [
             {
                 name: "ShopFlow | Full-Stack Commerce & Inventory Platform",
-                url: "https://github.com/jordanrivera-dev/shopflow",
+                githubUrl: "https://github.com/jordanrivera-dev/shopflow",
+                liveUrl: "https://shopflow.example.com",
                 startDate: "2025-02",
                 endDate: "2025-07",
                 highlights: [
@@ -599,7 +646,8 @@ export function mockCVDocument(name?: string): CVDocument {
             },
             {
                 name: "Lumina | AI Study Assistant & Note Summarizer",
-                url: "https://lumina-notes.example.com",
+                githubUrl: "https://github.com/jordanrivera-dev/lumina",
+                liveUrl: "https://lumina-notes.example.com",
                 startDate: "2025-08",
                 endDate: undefined,
                 highlights: [

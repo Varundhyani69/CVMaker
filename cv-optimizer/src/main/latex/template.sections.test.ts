@@ -137,12 +137,12 @@ describe("Feature: latex-cv-optimizer, Task 10.5 — Skills section rendering (R
 });
 
 /* ────────────────────────────────────────────────────────────────────────────
- * Req 4.3 — Projects: title, link (GitHub/Live), date range, bullets, Tech line
+ * Req 4.3 — Projects: title, links (GitHub + Live), date range, bullets, Tech line
  *
- * GAP (1): the JSON Resume `Project` model has a SINGLE `url`. The template
- * auto-labels it "GitHub" for github.com hosts and "Live" otherwise — there is
- * no separate GitHub-link AND Live-link pair. We therefore use two projects to
- * exercise both auto-labels and assert the genuinely emitted single link.
+ * A project carries dedicated `githubUrl` and `liveUrl` fields so it can show
+ * BOTH a repo and a live/demo link. The legacy single `url` is still honored as
+ * a fallback (auto-labelled "GitHub" for github.com hosts, "Live" otherwise) for
+ * older saved CVs. We verify both the dual-link path and the legacy fallback.
  * ──────────────────────────────────────────────────────────────────────────── */
 
 describe("Feature: latex-cv-optimizer, Task 10.5 — Projects section rendering (Req 4.3)", () => {
@@ -173,12 +173,63 @@ describe("Feature: latex-cv-optimizer, Task 10.5 — Projects section rendering 
         );
     });
 
-    it("auto-labels a github.com link as 'GitHub' (single-link gap)", () => {
+    it("auto-labels a github.com legacy url as 'GitHub'", () => {
         expect(output).toContain(href("https://github.com/varun/retailpos", "GitHub"));
     });
 
-    it("auto-labels a non-github link as 'Live' (single-link gap)", () => {
+    it("auto-labels a non-github legacy url as 'Live'", () => {
         expect(output).toContain(href("https://varun.dev", "Live"));
+    });
+
+    it("renders BOTH a GitHub and a Live link when both fields are set", () => {
+        const dual = renderSectionLatex("projects", {
+            projects: [
+                {
+                    name: "ShopFlow",
+                    githubUrl: "https://github.com/varun/shopflow",
+                    liveUrl: "https://shopflow.live",
+                    startDate: "2025-06",
+                },
+            ],
+        });
+        expect(dual).toContain(href("https://github.com/varun/shopflow", "GitHub"));
+        expect(dual).toContain(href("https://shopflow.live", "Live"));
+        // Both links are emitted on the title line, separated by " $|$ ".
+        expect(dual).toContain(
+            `${href("https://github.com/varun/shopflow", "GitHub")} $|$ ${href(
+                "https://shopflow.live",
+                "Live"
+            )}`
+        );
+    });
+
+    it("prefers the dedicated github/live fields over a legacy url", () => {
+        const out = renderSectionLatex("projects", {
+            projects: [
+                { name: "X", url: "https://legacy.example.com", githubUrl: "https://github.com/x/x" },
+            ],
+        });
+        expect(out).toContain(href("https://github.com/x/x", "GitHub"));
+        expect(out).not.toContain("legacy.example.com");
+    });
+
+    it("renders the project description as a subtitle after the name", () => {
+        const out = renderSectionLatex("projects", {
+            projects: [
+                {
+                    name: "RetailPOS",
+                    description: "Full-Stack Billing & Inventory Management System",
+                    githubUrl: "https://github.com/varun/retailpos",
+                    startDate: "2025-06",
+                },
+            ],
+        });
+        // Name (colored) then " $|$ " then the bold subtitle, before the links.
+        expect(out).toContain(
+            `\\item \\textbf{\\color{sectioncolor}RetailPOS} $|$ \\textbf{${escapeLatex(
+                "Full-Stack Billing & Inventory Management System"
+            )}}`
+        );
     });
 
     it("renders the project date range", () => {

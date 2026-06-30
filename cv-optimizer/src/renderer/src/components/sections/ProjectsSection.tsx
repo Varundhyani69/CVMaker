@@ -6,16 +6,16 @@
  * Edits each entry of `resume.projects` with the fields `template.ts` →
  * `renderProjects` reads:
  *   - Title      → `name`
- *   - Link       → `url`  (rendered "GitHub" for github.com targets, else "Live")
+ *   - GitHub     → `githubUrl`  (rendered as a "GitHub" link)
+ *   - Live       → `liveUrl`    (rendered as a "Live" link)
  *   - Date range → `startDate` / `endDate`
  *   - Bullets    → `highlights[]`
  *   - Tech line  → `technologies[]`
  *
- * MODEL NOTE (GitHub vs Live): the JSON Resume `Project` model carries a single
- * `url`, so one link is stored per project and the template derives its label
- * (GitHub/Live) from the host — matching how the renderer reads the model. A
- * project needing both a repo and a live link is a model extension tracked
- * outside this task; the editor exposes the one link the template renders.
+ * MODEL NOTE (GitHub vs Live): a project carries dedicated `githubUrl` and
+ * `liveUrl` fields so it can show BOTH a repository and a live/demo link. The
+ * legacy single `url` is still honored by the renderer as a fallback (labelled
+ * by host) for older saved CVs, but the editor exposes the two explicit fields.
  *
  * Scalar fields edit path-precisely via `editField` (Req 3.2); adding/removing a
  * project or a bullet is a structural change via the shared array helpers.
@@ -43,17 +43,6 @@ import {
 
 const KEY = "projects" as const;
 
-/** Label a project's single link as GitHub or Live, matching the renderer. */
-function linkHint(url: string | null | undefined): string {
-    if (url && /github\.com/i.test(url)) {
-        return 'Renders as a "GitHub" link.';
-    }
-    if (url && url.trim() !== "") {
-        return 'Renders as a "Live" link.';
-    }
-    return 'github.com URLs render as "GitHub"; others render as "Live".';
-}
-
 /** Projects editor (Req 4.3). */
 export function ProjectsSection({ controller }: SectionEditorProps): React.JSX.Element {
     const { document, editField } = controller;
@@ -77,14 +66,25 @@ export function ProjectsSection({ controller }: SectionEditorProps): React.JSX.E
                         }
                     />
                     <TextField
-                        id={`project-${index}-url`}
-                        label="Link (GitHub / Live)"
+                        id={`project-${index}-github`}
+                        label="GitHub URL"
                         type="url"
-                        value={project.url}
+                        value={project.githubUrl}
                         placeholder="https://github.com/you/project"
-                        hint={linkHint(project.url)}
+                        hint='Rendered as a "GitHub" link.'
                         onChange={(value) =>
-                            editField(["resume", KEY, index, "url"], orNull(value))
+                            editField(["resume", KEY, index, "githubUrl"], orNull(value))
+                        }
+                    />
+                    <TextField
+                        id={`project-${index}-live`}
+                        label="Live / Demo URL"
+                        type="url"
+                        value={project.liveUrl}
+                        placeholder="https://your-project.live"
+                        hint='Rendered as a "Live" link.'
+                        onChange={(value) =>
+                            editField(["resume", KEY, index, "liveUrl"], orNull(value))
                         }
                     />
                     <TextField

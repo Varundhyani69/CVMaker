@@ -33,7 +33,7 @@
  */
 
 import type { CVDocumentController } from "../state/useCVDocument";
-import { AddSectionControl, SectionToolbar } from "./SectionControls";
+import { AddSectionControl, SectionHeadingEditor, SectionToolbar } from "./SectionControls";
 import { SECTION_EDITORS } from "./sections";
 import { dividerStyle, legendStyle } from "./sections/styles";
 
@@ -81,6 +81,11 @@ export function FormPane({ controller }: FormPaneProps): React.JSX.Element {
             <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "1rem" }}>
                 {orderedSections.map((section, index) => {
                     const Editor = SECTION_EDITORS[section.kind];
+                    // The header has no heading; custom sections edit their title
+                    // inside their own editor. Every other built-in section gets a
+                    // rename control so headings are customizable per session.
+                    const showHeadingEditor =
+                        section.kind !== "header" && section.kind !== "custom";
                     return (
                         <div key={section.id}>
                             {index > 0 && <hr style={dividerStyle} />}
@@ -90,6 +95,9 @@ export function FormPane({ controller }: FormPaneProps): React.JSX.Element {
                                 index={index}
                                 count={count}
                             />
+                            {showHeadingEditor && (
+                                <SectionHeadingEditor controller={controller} section={section} />
+                            )}
                             {Editor ? (
                                 <Editor controller={controller} section={section} />
                             ) : (
